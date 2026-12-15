@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SDN Dynamic Firewall & Security Event Logger Dashboard</title>
+  <link rel="stylesheet" href="style.css?v=1794768888">
+  <!-- Chart.js for High-DPI Telemetry & Loss Charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- ==============================================================================
+       1. TOP OF PAGE HERO HEADER (VISIBLE ON LOAD, ZERO SCROLLING)
+       ============================================================================== -->
+  <header class="top-hero-header">
+    <div class="hero-badge">
+      <span class="hero-pulse-dot"></span>
+      <span>Autonomous SDN Network Defense System</span>
+    </div>
+
+    <!-- Title & Subtitle -->
+    <h1 class="hero-title">Dynamic Firewall with Security Event Logger</h1>
+    <p class="hero-subtitle">SDN-Based Dynamic Firewall using Mininet, Open vSwitch and OpenFlow 1.3</p>
+
+    <!-- Problem Statement Card -->
+    <div class="hero-problem-box">
+      <p class="hero-problem-text">
+        "We aim to develop an SDN-based dynamic firewall that monitors TCP traffic, identifies predefined suspicious traffic conditions, dynamically blocks the corresponding traffic through an SDN controller, and records the security event using a centralized logger."
+      </p>
+    </div>
+
+    <!-- Team Details Cards -->
+    <div class="hero-team-row">
+      <div class="hero-team-card">
+        <span class="team-card-name">ARYAN DUBEY</span>
+        <span class="team-card-srn">PES2UG25CS100</span>
+      </div>
+      <div class="hero-team-card">
+        <span class="team-card-name">BISESH ACHARYA</span>
+        <span class="team-card-srn">PES2UG25CS131</span>
+      </div>
+      <div class="hero-team-card">
+        <span class="team-card-name">ANANYA</span>
+        <span class="team-card-srn">PES2UG25CS067</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==============================================================================
+       2. STICKY CENTERED NAVIGATION BAR
+       ============================================================================== -->
+  <nav class="sticky-navbar">
+    <a href="#sec-topology" class="nav-pill-btn"><span>🌐</span> Topology</a>
+    <a href="#sec-criteria" class="nav-pill-btn"><span>🛡️</span> 3 Criteria Demos</a>
+    <a href="#sec-loss-monitor" class="nav-pill-btn"><span>📊</span> Loss Monitor</a>
+    <a href="#sec-decision-flow" class="nav-pill-btn"><span>🌳</span> Decision Flow</a>
+    <a href="#sec-rates" class="nav-pill-btn"><span>📈</span> Telemetry</a>
+    <a href="#sec-flows" class="nav-pill-btn"><span>📋</span> OVS Flows</a>
+    <a href="#sec-timeline" class="nav-pill-btn"><span>⚡</span> Wire Trace</a>
+    <a href="#sec-events" class="nav-pill-btn"><span>📜</span> Incident Log</a>
+
+    <div class="nav-mode-controls">
+      <div class="mode-toggle-group">
+        <button id="mode-sim-btn" class="mode-toggle-btn active">Simulation Mode</button>
+        <button id="mode-live-btn" class="mode-toggle-btn">Live Mininet</button>
+      </div>
+
+      <button id="btn-unblock-all" class="btn-action btn-unblock-global" onclick="openUnblockAllModal()">
+        🔓 Unblock All
+      </button>
+
+      <div class="ws-status-badge">
+        <span class="hero-pulse-dot" id="ws-indicator" style="background:#6FA88A;"></span>
+        <span id="ws-status">Live Stream Active</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==============================================================================
+       PIPELINE HEALTH STRIP (SWITCH, CONTROLLER, LOGGER, WEBSOCKET, LAST EVENT, MODE)
+       ============================================================================== -->
+  <div class="pipeline-health-container" id="pipeline-health-container">
+    <div class="health-strip-row">
+      <span class="health-badge health-badge-mode" id="health-mode-badge">
+        <span class="health-dot dot-online" id="health-mode-dot"></span>
+        <span id="health-mode-text">SIMULATION MODE</span>
+      </span>
+
+      <span class="health-badge" id="health-switch-badge">
+        <span class="health-dot dot-online" id="health-switch-dot"></span>
+        <span>Switch s1: <strong id="health-switch-text">Connected</strong></span>
+      </span>
+
+      <span class="health-badge" id="health-ctrl-badge">
+        <span class="health-dot dot-online" id="health-ctrl-dot"></span>
+        <span>Ryu Controller: <strong id="health-ctrl-text">Connected</strong></span>
+      </span>
+
+      <span class="health-badge" id="health-logger-badge">
+        <span class="health-dot dot-online" id="health-logger-dot"></span>
+        <span>Logger Service: <strong id="health-logger-text">Reachable</strong></span>
+      </span>
+
+      <span class="health-badge" id="health-ws-badge">
+        <span class="health-dot dot-online" id="health-ws-dot"></span>
+        <span>WebSocket: <strong id="health-ws-text">Connected</strong></span>
+      </span>
+
+      <span class="health-badge" id="health-event-badge">
+        <span style="color:#7C97B8; font-size:16px;">⏱️</span>
+        <span>Last Event: <strong id="health-event-text">None</strong></span>
+      </span>
+    </div>
+
+    <!-- Broken Link Alert Bar (Shown when any component is disconnected) -->
+    <div id="pipeline-alert-banner" class="pipeline-alert-bar hidden">
+      <span style="font-size:22px;">⚠️</span>
+      <span id="pipeline-alert-msg" style="flex:1;">Pipeline degradation detected: One or more components are offline.</span>
+      <button class="btn-action" style="font-size:15px; padding:0.3rem 0.8rem; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#FFFFFF; border-radius:0.4rem; cursor:pointer;" onclick="document.getElementById('pipeline-alert-banner').classList.add('hidden')">✕ Dismiss</button>
+    </div>
+  </div>
+
+  <!-- ==============================================================================
+       MAIN STACKED CONTENT SECTIONS
+       ============================================================================== -->
+  <main>
+
+    <!-- ==========================================================================
+         SECTION 1: TOPOLOGY & PACKET PROPAGATION (72vh, 95% WIDTH)
+         ========================================================================== -->
+    <section id="sec-topology" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#7C97B8;">🌐</span> 1. Interactive SDN Topology & Packet Propagation
+        </h2>
+        <p class="text-panel-subtitle">
+          Real-time packet propagation between client nodes, Open vSwitch (s1), Ryu SDN controller (c0), and echo server (h1).
+        </p>
+        <div style="display:flex; justify-content:center; gap:2rem; font-size:18px; font-weight:700; margin-top:0.6rem;">
+          <span style="color:#6FA88A;">● Allowed Traffic</span>
+          <span style="color:#B8A47C;">● Packet-In / Control</span>
+          <span style="color:#B87878;">● Dropped by OVS Flow</span>
+        </div>
+      </div>
+
+      <div class="topology-viewport">
+        <canvas id="topologyCanvas"></canvas>
+        <div id="topo-alert-overlay" class="hidden">
+          <span class="hero-pulse-dot"></span>
+          <span id="topo-alert-text">QUARANTINE ENFORCED: Dynamic Priority 100 DROP Rule Active</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 2: THREE BLOCKING CRITERIA DEMONSTRATION CARDS & LIVE SLIDERS
+         ========================================================================== -->
+    <section id="sec-criteria" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#B87878;">🛡️</span> 2. Dynamic Blocking Criteria: 3 Stateful Detection Rules
+        </h2>
+        <p class="text-panel-subtitle">
+          A client host is dynamically blocked when <strong>ANY</strong> rule fires. Test each attack scenario below and tune parameters live.
+        </p>
+      </div>
+
+      <div class="criteria-cards-grid">
+
+        <!-- CARD 1: SYN_RATE -->
+        <div class="criteria-card" id="card-rule-syn-rate">
+          <div class="criteria-header">
+            <div>
+              <h3 class="criteria-title">Rule 1: SYN_RATE (SYN Flood Burst)</h3>
+              <p class="criteria-definition">
+                Detects abnormal bursts of TCP SYN requests from a single host within a short rolling window.
+              </p>
+            </div>
+            <span class="criteria-status-badge status-ok" id="badge-syn-rate">STATUS: OK</span>
+          </div>
+
+          <!-- Mini Animated Diagram -->
+          <div class="criteria-mini-diagram">
+            <svg viewBox="0 0 400 90" width="100%" height="90">
+              <rect x="20" y="25" width="60" height="40" rx="8" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="50" y="49" font-size="14" fill="#E2E8F0" font-weight="700" text-anchor="middle">Attacker</text>
+              <line x1="80" y1="45" x2="310" y2="45" stroke="#8A94A6" stroke-dasharray="4,4" stroke-width="2"/>
+              <!-- Bursts of SYNs -->
+              <circle cx="120" cy="45" r="7" fill="#B87878"><animate attributeName="cx" from="80" to="310" dur="1.2s" repeatCount="indefinite"/></circle>
+              <circle cx="160" cy="45" r="7" fill="#B87878"><animate attributeName="cx" from="80" to="310" dur="1.2s" begin="0.3s" repeatCount="indefinite"/></circle>
+              <circle cx="200" cy="45" r="7" fill="#B87878"><animate attributeName="cx" from="80" to="310" dur="1.2s" begin="0.6s" repeatCount="indefinite"/></circle>
+              <rect x="310" y="25" width="70" height="40" rx="8" fill="#101522" stroke="#B87878" stroke-width="2"/>
+              <text x="345" y="49" font-size="13" fill="#B87878" font-weight="800" text-anchor="middle">DROP</text>
+            </svg>
+          </div>
+
+          <!-- Live Gauge -->
+          <div class="gauge-container">
+            <div class="gauge-label-row">
+              <span>SYN Rate in Window:</span>
+              <span id="readout-syn-rate" style="color:var(--color-log);">0 / 10 SYNs</span>
+            </div>
+            <div class="gauge-track">
+              <div id="gauge-fill-syn-rate" class="gauge-fill" style="width:0%;"></div>
+              <div class="gauge-limit-marker" style="left:70%;"></div>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="criteria-btn-row">
+            <button class="btn-demo btn-demo-attack" onclick="triggerRuleDemo('syn_rate')">
+              ⚡ Trigger SYN Burst Attack
+            </button>
+            <button class="btn-demo btn-demo-normal" onclick="triggerRuleDemo('normal')">
+              🟢 Normal Traffic (1/2s)
+            </button>
+            <button class="btn-demo btn-demo-block" onclick="openManualBlockModal('h3')">
+              🚫 Block h3
+            </button>
+            <button class="btn-demo btn-demo-unblock host-unblock-btn" id="btn-unblock-syn" onclick="openManualUnblockModal('10.0.0.3')">
+              🔓 Unblock h3
+            </button>
+          </div>
+
+          <!-- Sliders Directly Below Card -->
+          <div class="criteria-sliders-box">
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>SYN Threshold (N):</span>
+                <span id="label-val-syn-threshold" class="slider-val-readout">10 SYNs</span>
+              </div>
+              <input type="range" id="slider-syn-threshold" min="1" max="50" value="10">
+              <div class="slider-min-max-row"><span>Min: 1</span><span>Max: 50 SYNs</span></div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>Sliding Window (T):</span>
+                <span id="label-val-syn-window" class="slider-val-readout">5.0s</span>
+              </div>
+              <input type="range" id="slider-syn-window" min="1" max="30" step="0.5" value="5">
+              <div class="slider-min-max-row"><span>Min: 1.0s</span><span>Max: 30.0s</span></div>
+            </div>
+
+            <button class="btn-reset-slider" onclick="resetRuleSliders('SYN_RATE')">Reset to Defaults</button>
+          </div>
+        </div>
+
+        <!-- CARD 2: RAPID_RECONNECT -->
+        <div class="criteria-card" id="card-rule-rapid-reconnect">
+          <div class="criteria-header">
+            <div>
+              <h3 class="criteria-title">Rule 2: RAPID_RECONNECT (Service Cycling)</h3>
+              <p class="criteria-definition">
+                Detects repeated completed connections to the same target port, identifying scan or reconnect abuse even when handshakes finish.
+              </p>
+            </div>
+            <span class="criteria-status-badge status-ok" id="badge-rapid-reconnect">STATUS: OK</span>
+          </div>
+
+          <!-- Mini Animated Diagram -->
+          <div class="criteria-mini-diagram">
+            <svg viewBox="0 0 400 90" width="100%" height="90">
+              <rect x="20" y="25" width="60" height="40" rx="8" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="50" y="49" font-size="14" fill="#E2E8F0" font-weight="700" text-anchor="middle">Client</text>
+              <!-- Circular connect-close loop -->
+              <path d="M 90,45 C 160,10 240,10 310,45" fill="none" stroke="#6FA88A" stroke-width="2.5" stroke-dasharray="5,4"/>
+              <path d="M 310,45 C 240,80 160,80 90,45" fill="none" stroke="#B8A47C" stroke-width="2.5" stroke-dasharray="5,4"/>
+              <text x="200" y="25" font-size="12" fill="#6FA88A" font-weight="700" text-anchor="middle">Connect & Exchange</text>
+              <text x="200" y="80" font-size="12" fill="#B8A47C" font-weight="700" text-anchor="middle">Rapid Reconnect Loop</text>
+              <rect x="310" y="25" width="70" height="40" rx="8" fill="#101522" stroke="#7C97B8" stroke-width="2"/>
+              <text x="345" y="49" font-size="13" fill="#E2E8F0" font-weight="700" text-anchor="middle">:9999</text>
+            </svg>
+          </div>
+
+          <!-- Live Gauge -->
+          <div class="gauge-container">
+            <div class="gauge-label-row">
+              <span>Target Connections in Window:</span>
+              <span id="readout-rapid-reconnect" style="color:var(--color-recovery);">0 / 15 conns</span>
+            </div>
+            <div class="gauge-track">
+              <div id="gauge-fill-rapid-reconnect" class="gauge-fill" style="width:0%;"></div>
+              <div class="gauge-limit-marker" style="left:70%;"></div>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="criteria-btn-row">
+            <button class="btn-demo btn-demo-attack" onclick="triggerRuleDemo('rapid_reconnect')">
+              ⚡ Trigger Rapid Reconnects
+            </button>
+            <button class="btn-demo btn-demo-normal" onclick="triggerRuleDemo('normal')">
+              🟢 Normal Traffic (1/2s)
+            </button>
+            <button class="btn-demo btn-demo-block" onclick="openManualBlockModal('h3')">
+              🚫 Block h3
+            </button>
+            <button class="btn-demo btn-demo-unblock host-unblock-btn" id="btn-unblock-reconnect" onclick="openManualUnblockModal('10.0.0.3')">
+              🔓 Unblock h3
+            </button>
+          </div>
+
+          <!-- Sliders Directly Below Card -->
+          <div class="criteria-sliders-box">
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>Reconnect Threshold:</span>
+                <span id="label-val-reconnect-threshold" class="slider-val-readout">15 conns</span>
+              </div>
+              <input type="range" id="slider-reconnect-threshold" min="1" max="100" value="15">
+              <div class="slider-min-max-row"><span>Min: 1</span><span>Max: 100 conns</span></div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>Reconnect Window:</span>
+                <span id="label-val-reconnect-window" class="slider-val-readout">10.0s</span>
+              </div>
+              <input type="range" id="slider-reconnect-window" min="1" max="60" step="1" value="10">
+              <div class="slider-min-max-row"><span>Min: 1.0s</span><span>Max: 60.0s</span></div>
+            </div>
+
+            <button class="btn-reset-slider" onclick="resetRuleSliders('RAPID_RECONNECT')">Reset to Defaults</button>
+          </div>
+        </div>
+
+        <!-- CARD 3: HALF_OPEN -->
+        <div class="criteria-card" id="card-rule-half-open">
+          <div class="criteria-header">
+            <div>
+              <h3 class="criteria-title">Rule 3: HALF_OPEN (Uncompleted Handshakes)</h3>
+              <p class="criteria-definition">
+                Detects hanging TCP handshakes where SYN occurs but client never returns the completing ACK, starving server socket backlogs.
+              </p>
+            </div>
+            <span class="criteria-status-badge status-ok" id="badge-half-open">STATUS: OK</span>
+          </div>
+
+          <!-- Mini Animated Diagram -->
+          <div class="criteria-mini-diagram">
+            <svg viewBox="0 0 400 90" width="100%" height="90">
+              <rect x="20" y="25" width="60" height="40" rx="8" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="50" y="49" font-size="14" fill="#E2E8F0" font-weight="700" text-anchor="middle">Attacker</text>
+              <line x1="80" y1="35" x2="310" y2="35" stroke="#B87878" stroke-width="2"/>
+              <text x="180" y="30" font-size="12" fill="#B87878" font-weight="700">1. SYN</text>
+              <line x1="310" y1="50" x2="80" y2="50" stroke="#7C97B8" stroke-width="2"/>
+              <text x="210" y="65" font-size="12" fill="#7C97B8" font-weight="700">2. SYN-ACK</text>
+              <line x1="80" y1="65" x2="190" y2="65" stroke="#B87878" stroke-width="2" stroke-dasharray="4,4"/>
+              <text x="230" y="80" font-size="12" fill="#B87878" font-weight="800">❌ NO FINAL ACK</text>
+              <rect x="310" y="25" width="70" height="40" rx="8" fill="#101522" stroke="#7C97B8" stroke-width="2"/>
+              <text x="345" y="49" font-size="13" fill="#E2E8F0" font-weight="700" text-anchor="middle">Server</text>
+            </svg>
+          </div>
+
+          <!-- Live Gauge -->
+          <div class="gauge-container">
+            <div class="gauge-label-row">
+              <span>Hanging Half-Open Sockets:</span>
+              <span id="readout-half-open" style="color:#D8B4FE;">0 / 5 handshakes</span>
+            </div>
+            <div class="gauge-track">
+              <div id="gauge-fill-half-open" class="gauge-fill" style="width:0%;"></div>
+              <div class="gauge-limit-marker" style="left:70%;"></div>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="criteria-btn-row">
+            <button class="btn-demo btn-demo-attack" onclick="triggerRuleDemo('half_open')">
+              ⚡ Trigger Half-Open Probes
+            </button>
+            <button class="btn-demo btn-demo-normal" onclick="triggerRuleDemo('normal')">
+              🟢 Normal Traffic (1/2s)
+            </button>
+            <button class="btn-demo btn-demo-block" onclick="openManualBlockModal('h3')">
+              🚫 Block h3
+            </button>
+            <button class="btn-demo btn-demo-unblock host-unblock-btn" id="btn-unblock-halfopen" onclick="openManualUnblockModal('10.0.0.3')">
+              🔓 Unblock h3
+            </button>
+          </div>
+
+          <!-- Sliders Directly Below Card -->
+          <div class="criteria-sliders-box">
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>Half-Open Threshold:</span>
+                <span id="label-val-half-open-threshold" class="slider-val-readout">5 handshakes</span>
+              </div>
+              <input type="range" id="slider-half-open-threshold" min="1" max="30" value="5">
+              <div class="slider-min-max-row"><span>Min: 1</span><span>Max: 30 handshakes</span></div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-label-row">
+                <span>Half-Open Window:</span>
+                <span id="label-val-half-open-window" class="slider-val-readout">10.0s</span>
+              </div>
+              <input type="range" id="slider-half-open-window" min="1" max="60" step="1" value="10">
+              <div class="slider-min-max-row"><span>Min: 1.0s</span><span>Max: 60.0s</span></div>
+            </div>
+
+            <button class="btn-reset-slider" onclick="resetRuleSliders('HALF_OPEN')">Reset to Defaults</button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Shared Quarantine Duration Block -->
+      <div style="width:95%; max-width:900px; background:var(--bg-card); border:1.5px solid var(--border-card); border-radius:1.25rem; padding:1.5rem 2rem; margin-top:1.5rem; display:flex; flex-direction:column; gap:0.75rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-weight:800; font-size:20px;">⏱ Shared Quarantine Block Duration:</span>
+          <span id="label-val-block-duration" style="font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:800; color:var(--color-recovery);">30.0s</span>
+        </div>
+        <input type="range" id="slider-block-duration" min="5" max="120" step="1" value="30">
+        <div class="slider-min-max-row"><span>Min: 5.0s</span><span>Max: 120.0s (Automatic recovery upon timeout)</span></div>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 3: PACKET LOSS MONITOR (MONITORING ONLY) - ADD-ON TASK 1
+         ========================================================================== -->
+    <section id="sec-loss-monitor" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#7C97B8;">📊</span> 3. Packet Loss Monitor (Monitoring Only)
+        </h2>
+        <p class="text-panel-subtitle">
+          Compares packets sent by each client with packets received by the server. This panel only observes; it never blocks traffic.
+        </p>
+        <div style="margin-top:0.75rem;">
+          <span class="badge-fwd" style="font-size:16px; background:rgba(26, 32, 44, 0.85); color:#94A3B8; border-color:var(--border-card);">
+            🛡️ MONITORING ONLY: DOES NOT BLOCK
+          </span>
+        </div>
+      </div>
+
+      <div class="loss-monitor-container">
+        <!-- Grouped Bar Chart -->
+        <div class="chart-viewport-box">
+          <canvas id="lossChart"></canvas>
+        </div>
+
+        <!-- Packet Loss Statistics Table -->
+        <div class="table-scroll-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:16%;">Client Host</th>
+                <th style="width:14%;">Packets Sent</th>
+                <th style="width:14%;">Received at Server</th>
+                <th style="width:14%;">Total Lost</th>
+                <th style="width:14%;">Loss Ratio (%)</th>
+                <th style="width:16%;">Dropped by Firewall</th>
+                <th style="width:12%;">Network Loss</th>
+              </tr>
+            </thead>
+            <tbody id="loss-table-body" class="font-mono">
+              <!-- Dynamically populated rows -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Loss Warning Slider -->
+        <div style="width:100%; max-width:800px; background:var(--bg-card); border:1.5px solid var(--border-card); border-radius:1rem; padding:1.25rem 1.75rem; display:flex; flex-direction:column; gap:0.6rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:700; font-size:18px;">Informational Loss Warning Threshold:</span>
+            <span id="label-val-loss-warning" style="font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:800; color:var(--color-recovery);">5.0%</span>
+          </div>
+          <input type="range" id="slider-loss-warning" min="0" max="50" step="0.5" value="5">
+          <div class="slider-min-max-row"><span>0% (Verbose)</span><span>50% (High tolerance)</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 4: HOW THE FIREWALL WORKS: DECISION FLOW (FLOWCHART & TREE VIEW)
+         Zero text overlap, spacious layout, orthogonal connectors
+         ========================================================================== -->
+    <section id="sec-decision-flow" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#B8A47C;">🌳</span> 4. How the Firewall Works: Decision Flow
+        </h2>
+        <p class="text-panel-subtitle">
+          Complete lifecycle decision tree of OpenFlow 1.3 packet processing, multi-rule sliding-window evaluation, reactive drop flows, and automatic recovery.
+        </p>
+      </div>
+
+      <div class="flowchart-controls-bar">
+        <button id="btn-flow-play" class="btn-action" style="background:var(--color-allow-bg); color:var(--color-allow); border:1.5px solid var(--color-allow-border);">
+          ▶ Play Flow Animation
+        </button>
+        <button id="btn-flow-pause" class="btn-action btn-secondary">⏸ Pause</button>
+        <button id="btn-flow-next" class="btn-action btn-secondary">⏭ Next Step</button>
+        <button id="btn-flow-reset" class="btn-action btn-secondary">↺ Reset</button>
+
+        <div class="mode-toggle-group" style="margin-left:1.5rem;">
+          <button id="btn-view-topdown" class="mode-toggle-btn active">⬇ Flowchart (Top-Down)</button>
+          <button id="btn-view-leftright" class="mode-toggle-btn">➡ Tree View (Left-Right)</button>
+        </div>
+      </div>
+
+      <div class="flowchart-container">
+        <!-- SVG Top-Down View: Spacious 1600x1200 Grid with ZERO Overlaps -->
+        <div id="wrapper-topdown-view" class="svg-flowchart-wrapper">
+          <svg id="svg-flowchart-topdown" viewBox="0 0 1600 1200">
+            <defs>
+              <marker id="arrow-neutral" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#8A94A6"/>
+              </marker>
+              <marker id="arrow-allow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#6FA88A"/>
+              </marker>
+              <marker id="arrow-drop" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="#B87878"/>
+              </marker>
+            </defs>
+
+            <!-- Orthogonal Non-Overlapping Connectors -->
+            <!-- 1 -> 2 -->
+            <path id="link-1-2" class="flow-link" d="M 800,95 L 800,160" stroke="#8A94A6" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+            <!-- 2 -> 3 -->
+            <path id="link-2-3" class="flow-link" d="M 800,235 L 800,300" stroke="#8A94A6" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+
+            <!-- 3 (Diamond: Match?) -> Left to 4 (YES) -->
+            <path id="link-3-4" class="flow-link" d="M 640,360 L 260,360 L 260,450" stroke="#6FA88A" stroke-width="3" marker-end="url(#arrow-allow)" fill="none"/>
+            <rect x="330" y="340" width="160" height="30" rx="6" fill="#101522" stroke="#6FA88A" stroke-width="1.5"/>
+            <text x="410" y="361" font-size="16" font-weight="800" fill="#6FA88A" text-anchor="middle">YES (Rule Exists)</text>
+
+            <!-- 3 -> Down to 5 (NO: Table-Miss) -->
+            <path id="link-3-5" class="flow-link" d="M 800,420 L 800,490" stroke="#8A94A6" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+            <rect x="815" y="440" width="160" height="30" rx="6" fill="#101522" stroke="#8A94A6" stroke-width="1.5"/>
+            <text x="895" y="461" font-size="16" font-weight="800" fill="#8A94A6" text-anchor="middle">NO (Table-Miss)</text>
+
+            <!-- 5 -> 6 -->
+            <path id="link-5-6" class="flow-link" d="M 800,570 L 800,640" stroke="#8A94A6" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+            <!-- 6 -> 7 -->
+            <path id="link-6-7" class="flow-link" d="M 800,720 L 800,790" stroke="#8A94A6" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+
+            <!-- 7 (Diamond: Breached?) -> Left to 8 (NO: Normal) -->
+            <path id="link-7-8" class="flow-link" d="M 630,860 L 260,860 L 260,950" stroke="#6FA88A" stroke-width="3" marker-end="url(#arrow-allow)" fill="none"/>
+            <rect x="330" y="840" width="160" height="30" rx="6" fill="#101522" stroke="#6FA88A" stroke-width="1.5"/>
+            <text x="410" y="861" font-size="16" font-weight="800" fill="#6FA88A" text-anchor="middle">NO (All Rules Safe)</text>
+
+            <!-- 7 -> Down to 9 (YES: Breach) -->
+            <path id="link-7-9" class="flow-link" d="M 800,930 L 800,1000" stroke="#B87878" stroke-width="3" marker-end="url(#arrow-drop)" fill="none"/>
+            <rect x="815" y="945" width="170" height="30" rx="6" fill="#101522" stroke="#B87878" stroke-width="1.5"/>
+            <text x="900" y="966" font-size="16" font-weight="800" fill="#B87878" text-anchor="middle">YES (Rule Breached!)</text>
+
+            <!-- 9 -> 10 (Right horizontal) -->
+            <path id="link-9-10" class="flow-link" d="M 1040,1040 L 1120,1040" stroke="#B87878" stroke-width="3" marker-end="url(#arrow-drop)" fill="none"/>
+            <!-- 10 -> 11 (Up) -->
+            <path id="link-10-11" class="flow-link" d="M 1330,1000 L 1330,760" stroke="#7C97B8" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+            <!-- 11 -> 12 (Up) -->
+            <path id="link-11-12" class="flow-link" d="M 1330,680 L 1330,550" stroke="#7C97B8" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+            <!-- 12 -> 13 (Up) -->
+            <path id="link-12-13" class="flow-link" d="M 1330,470 L 1330,240" stroke="#B8A47C" stroke-width="3" marker-end="url(#arrow-neutral)" fill="none"/>
+
+            <!-- NODES (Muted Low-Saturation Fills) -->
+            <!-- Node 1: Client sends TCP SYN -->
+            <g id="node-1" class="flow-node" onclick="selectFlowNode(1)">
+              <rect x="560" y="20" width="480" height="75" rx="12" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="800" y="52" font-size="22" font-weight="800" fill="#E2E8F0" text-anchor="middle">1. Client Sends TCP Packet</text>
+              <text x="800" y="76" font-size="16" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">Target Service (10.0.0.1:9999)</text>
+            </g>
+
+            <!-- Node 2: Switch checks Flow Table -->
+            <g id="node-2" class="flow-node" onclick="selectFlowNode(2)">
+              <rect x="530" y="160" width="540" height="75" rx="12" fill="#101522" stroke="#8A94A6" stroke-width="2"/>
+              <text x="800" y="192" font-size="22" font-weight="800" fill="#E2E8F0" text-anchor="middle">2. Open vSwitch Flow Table Lookup</text>
+              <text x="800" y="216" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">Matches Packet Headers Against Priority Rules (100 -> 10 -> 0)</text>
+            </g>
+
+            <!-- Node 3: Match Found? (Decision Diamond) -->
+            <g id="node-3" class="flow-node" onclick="selectFlowNode(3)">
+              <polygon points="800,300 960,360 800,420 640,360" fill="#161D2E" stroke="#8A94A6" stroke-width="2.5"/>
+              <text x="800" y="354" font-size="20" font-weight="800" fill="#E2E8F0" text-anchor="middle">3. Match in</text>
+              <text x="800" y="376" font-size="20" font-weight="800" fill="#E2E8F0" text-anchor="middle">Flow Table?</text>
+            </g>
+
+            <!-- Node 4: Apply Existing Flow Rule -->
+            <g id="node-4" class="flow-node" onclick="selectFlowNode(4)">
+              <rect x="60" y="450" width="400" height="90" rx="12" fill="var(--color-allow-bg)" stroke="var(--color-allow-border)" stroke-width="2"/>
+              <text x="260" y="485" font-size="21" font-weight="800" fill="#E2E8F0" text-anchor="middle">4. Fast Path Execution</text>
+              <text x="260" y="510" font-size="15" font-family="'JetBrains Mono',monospace" fill="#A7F3D0" text-anchor="middle">• If P:100 DROP: Discarded in kernel</text>
+              <text x="260" y="528" font-size="15" font-family="'JetBrains Mono',monospace" fill="#A7F3D0" text-anchor="middle">• If P:10 FWD: Forwarded to server</text>
+            </g>
+
+            <!-- Node 5: Packet-In to Controller -->
+            <g id="node-5" class="flow-node" onclick="selectFlowNode(5)">
+              <rect x="540" y="490" width="520" height="80" rx="12" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="800" y="524" font-size="22" font-weight="800" fill="#E2E8F0" text-anchor="middle">5. Packet-In to Ryu Controller (c0)</text>
+              <text x="800" y="550" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">OFPT_PACKET_IN Sent via OpenFlow 1.3 (:6653)</text>
+            </g>
+
+            <!-- Node 6: Detector Updates Counters -->
+            <g id="node-6" class="flow-node" onclick="selectFlowNode(6)">
+              <rect x="520" y="640" width="560" height="80" rx="12" fill="#101522" stroke="#8A94A6" stroke-width="2"/>
+              <text x="800" y="674" font-size="22" font-weight="800" fill="#E2E8F0" text-anchor="middle">6. Stateful Sliding-Window Tracking</text>
+              <text x="800" y="700" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">Updates History for SYN_RATE, RAPID_RECONNECT & HALF_OPEN</text>
+            </g>
+
+            <!-- Node 7: Decision Diamond (Rule Breached?) -->
+            <g id="node-7" class="flow-node" onclick="selectFlowNode(7)">
+              <polygon points="800,790 970,860 800,930 630,860" fill="var(--color-drop-bg)" stroke="var(--color-drop-border)" stroke-width="2.5"/>
+              <text x="800" y="854" font-size="20" font-weight="800" fill="#FFFFFF" text-anchor="middle">7. Any Rule</text>
+              <text x="800" y="876" font-size="20" font-weight="800" fill="#E2B8B8" text-anchor="middle">Breached?</text>
+            </g>
+
+            <!-- 3 Criteria Details Box -->
+            <g id="criteria-box">
+              <rect x="1050" y="810" width="460" height="100" rx="10" fill="#0B0E14" stroke="#8A94A6" stroke-dasharray="5,4" stroke-width="1.5"/>
+              <text x="1070" y="836" font-size="16" font-weight="700" fill="#E2E8F0">1. SYN_RATE: &gt; 10 SYNs / 5.0s</text>
+              <text x="1070" y="862" font-size="16" font-weight="700" fill="#E2E8F0">2. RAPID_RECONNECT: &gt; 15 conns / 10.0s</text>
+              <text x="1070" y="888" font-size="16" font-weight="700" fill="#E2E8F0">3. HALF_OPEN: &gt; 5 uncompleted / 10.0s</text>
+            </g>
+
+            <!-- Node 8: Install Forward Rule -->
+            <g id="node-8" class="flow-node" onclick="selectFlowNode(8)">
+              <rect x="60" y="950" width="400" height="90" rx="12" fill="var(--color-allow-bg)" stroke="var(--color-allow-border)" stroke-width="2"/>
+              <text x="260" y="985" font-size="21" font-weight="800" fill="#E2E8F0" text-anchor="middle">8. Install Forward Rule (P:10)</text>
+              <text x="260" y="1010" font-size="15" font-family="'JetBrains Mono',monospace" fill="#A7F3D0" text-anchor="middle">Traffic ALLOWED -> Forwarded to Server</text>
+            </g>
+
+            <!-- Node 9: Install DROP Flow Rule -->
+            <g id="node-9" class="flow-node" onclick="selectFlowNode(9)">
+              <rect x="560" y="1000" width="480" height="85" rx="12" fill="var(--color-drop-bg)" stroke="var(--color-drop-border)" stroke-width="2.5"/>
+              <text x="800" y="1035" font-size="21" font-weight="800" fill="#FFFFFF" text-anchor="middle">9. Install Dynamic DROP Flow (P:100)</text>
+              <text x="800" y="1060" font-size="15" font-family="'JetBrains Mono',monospace" fill="#E2B8B8" text-anchor="middle">OFPFlowMod: Match ipv4_src, Action: [] (DROP)</text>
+            </g>
+
+            <!-- Node 10: Wire Speed Quarantine -->
+            <g id="node-10" class="flow-node" onclick="selectFlowNode(10)">
+              <rect x="1120" y="1000" width="420" height="85" rx="12" fill="#101522" stroke="var(--color-drop)" stroke-width="2"/>
+              <text x="1330" y="1035" font-size="21" font-weight="800" fill="#E2B8B8" text-anchor="middle">10. Blocked at Wire Speed</text>
+              <text x="1330" y="1060" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">Packets Dropped in OVS Kernel</text>
+            </g>
+
+            <!-- Node 11: Logger Records Incident -->
+            <g id="node-11" class="flow-node" onclick="selectFlowNode(11)">
+              <rect x="1120" y="680" width="420" height="80" rx="12" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/>
+              <text x="1330" y="715" font-size="21" font-weight="800" fill="#E2E8F0" text-anchor="middle">11. Centralized Logger Records Event</text>
+              <text x="1330" y="740" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">HTTP POST :8081 -> SQLite & JSONL</text>
+            </g>
+
+            <!-- Node 12: Real-Time Dashboard Updated -->
+            <g id="node-12" class="flow-node" onclick="selectFlowNode(12)">
+              <rect x="1120" y="470" width="420" height="80" rx="12" fill="#101522" stroke="#8A94A6" stroke-width="2"/>
+              <text x="1330" y="505" font-size="21" font-weight="800" fill="#E2E8F0" text-anchor="middle">12. Real-Time Dashboard Updated</text>
+              <text x="1330" y="530" font-size="15" font-family="'JetBrains Mono',monospace" fill="#94A3B8" text-anchor="middle">WebSocket Broadcast :8083 -> Topology & Charts</text>
+            </g>
+
+            <!-- Node 13: Recovery -->
+            <g id="node-13" class="flow-node" onclick="selectFlowNode(13)">
+              <rect x="1120" y="160" width="420" height="80" rx="12" fill="var(--color-recovery-bg)" stroke="var(--color-recovery-border)" stroke-width="2"/>
+              <text x="1330" y="195" font-size="21" font-weight="800" fill="#FFFFFF" text-anchor="middle">13. Automatic Recovery (30s)</text>
+              <text x="1330" y="220" font-size="15" font-family="'JetBrains Mono',monospace" fill="#E2D4B8" text-anchor="middle">DROP Rule Purged -> Host Restored</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- SVG Tree View (Left-Right) -->
+        <div id="wrapper-leftright-view" class="svg-flowchart-wrapper" style="display:none;">
+          <svg id="svg-flowchart-tree" viewBox="0 0 1700 800">
+            <path class="flow-link" d="M 240,400 L 320,400" stroke="#8A94A6" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 580,400 L 660,400" stroke="#8A94A6" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 760,340 L 760,200 L 880,200" stroke="#6FA88A" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 760,460 L 760,600 L 880,600" stroke="#8A94A6" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 1160,600 L 1240,600" stroke="#8A94A6" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 1340,540 L 1340,400 L 1420,400" stroke="#6FA88A" stroke-width="3" fill="none"/>
+            <path class="flow-link" d="M 1340,660 L 1340,730 L 1420,730" stroke="#B87878" stroke-width="3" fill="none"/>
+
+            <g class="flow-node" onclick="selectFlowNode(1)"><rect x="20" y="360" width="220" height="80" rx="12" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/><text x="130" y="398" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">1. Client Packet</text><text x="130" y="420" font-size="14" fill="#94A3B8" text-anchor="middle">10.0.0.1:9999</text></g>
+            <g class="flow-node" onclick="selectFlowNode(2)"><rect x="320" y="360" width="260" height="80" rx="12" fill="#101522" stroke="#8A94A6" stroke-width="2"/><text x="450" y="398" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">2. OVS Switch Lookup</text><text x="450" y="420" font-size="14" fill="#94A3B8" text-anchor="middle">Check Priority Rules</text></g>
+            <g class="flow-node" onclick="selectFlowNode(3)"><polygon points="760,340 860,400 760,460 660,400" fill="#161D2E" stroke="#8A94A6" stroke-width="2"/><text x="760" y="405" font-size="17" font-weight="800" fill="#E2E8F0" text-anchor="middle">3. Match?</text></g>
+            <g class="flow-node" onclick="selectFlowNode(4)"><rect x="880" y="160" width="280" height="80" rx="12" fill="var(--color-allow-bg)" stroke="var(--color-allow-border)" stroke-width="2"/><text x="1020" y="198" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">4. Fast Path Action</text><text x="1020" y="220" font-size="14" fill="#A7F3D0" text-anchor="middle">DROP or Forward</text></g>
+            <g class="flow-node" onclick="selectFlowNode(5)"><rect x="880" y="560" width="280" height="80" rx="12" fill="#151C2C" stroke="#7C97B8" stroke-width="2"/><text x="1020" y="598" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">5. Packet-In to Ryu</text><text x="1020" y="620" font-size="14" fill="#94A3B8" text-anchor="middle">Table-Miss :6653</text></g>
+            <g class="flow-node" onclick="selectFlowNode(6)"><rect x="1240" y="560" width="200" height="80" rx="12" fill="#101522" stroke="#8A94A6" stroke-width="2"/><text x="1340" y="598" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">6. Multi-Rule Check</text><text x="1340" y="620" font-size="14" fill="#94A3B8" text-anchor="middle">Evaluate 3 Criteria</text></g>
+            <g class="flow-node" onclick="selectFlowNode(8)"><rect x="1420" y="360" width="260" height="80" rx="12" fill="var(--color-allow-bg)" stroke="var(--color-allow-border)" stroke-width="2"/><text x="1550" y="398" font-size="18" font-weight="800" fill="#E2E8F0" text-anchor="middle">8. ALLOWED (P:10)</text><text x="1550" y="420" font-size="14" fill="#A7F3D0" text-anchor="middle">Forward to Server</text></g>
+            <g class="flow-node" onclick="selectFlowNode(9)"><rect x="1420" y="690" width="260" height="80" rx="12" fill="var(--color-drop-bg)" stroke="var(--color-drop-border)" stroke-width="2"/><text x="1550" y="728" font-size="18" font-weight="800" fill="#FFFFFF" text-anchor="middle">9. DROP (P:100)</text><text x="1550" y="750" font-size="14" fill="#E2B8B8" text-anchor="middle">Dynamic Quarantine</text></g>
+          </svg>
+        </div>
+
+        <!-- Explanatory Caption Box (>= 24px) -->
+        <div class="flowchart-caption-box">
+          <span id="flow-caption-step" class="flowchart-caption-step">Stage 1: Client Transmits TCP Packet</span>
+          <p id="flow-caption-desc" class="flowchart-caption-desc">
+            A client application initiates communication towards server h1. The frame enters Open vSwitch s1 at its ingress port.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 5: CONNECTION RATE TELEMETRY CHART (70vh, 95% WIDTH)
+         ========================================================================== -->
+    <section id="sec-rates" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#7C97B8;">📈</span> 5. Multi-Criterion Live Telemetry vs. Threshold Limit
+        </h2>
+        <p class="text-panel-subtitle" id="telemetry-chart-subtitle">
+          Real sliding-window count matching detector logic. Attacker line visibly crosses threshold at breach point.
+        </p>
+
+        <!-- Switchable Criterion Tabs -->
+        <div class="telemetry-tabs-container">
+          <button id="tab-telemetry-syn" class="telemetry-tab-btn active" onclick="switchTelemetryCriterion('SYN_RATE')">
+            ⚡ SYN_RATE (SYN Flood)
+          </button>
+          <button id="tab-telemetry-reconnect" class="telemetry-tab-btn" onclick="switchTelemetryCriterion('RAPID_RECONNECT')">
+            🔄 RAPID_RECONNECT (Service Cycling)
+          </button>
+          <button id="tab-telemetry-halfopen" class="telemetry-tab-btn" onclick="switchTelemetryCriterion('HALF_OPEN')">
+            🚪 HALF_OPEN (Hanging Handshakes)
+          </button>
+        </div>
+
+        <div class="telemetry-info-bar">
+          <span id="telemetry-criterion-label">Current Metric: Rolling SYNs in the last 5.0s</span>
+          <span id="telemetry-threshold-label">Active Threshold: 10 SYNs</span>
+          <span id="telemetry-status-pill" class="badge-status-normal">Status: Normal</span>
+        </div>
+      </div>
+
+      <div class="chart-viewport-box" style="height:70vh;">
+        <canvas id="rateChart"></canvas>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 6: LIVE OVS FLOW TABLE (OPENFLOW 1.3)
+         ========================================================================== -->
+    <section id="sec-flows" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#7C97B8;">📋</span> 6. Open vSwitch s1 Live Flow Table (OpenFlow 1.3)
+        </h2>
+        <p class="text-panel-subtitle">
+          Active flow table entries enforced in switch silicon. Dynamic Priority 100 DROP rules appear automatically on breach.
+        </p>
+      </div>
+
+      <div class="table-scroll-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:16%;">Priority</th>
+              <th style="width:38%;">Match Header Criteria</th>
+              <th style="width:26%;">Action Instruction</th>
+              <th style="width:10%;">Packets</th>
+              <th style="width:10%;">Bytes</th>
+            </tr>
+          </thead>
+          <tbody id="flow-table-body" class="font-mono"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 7: PACKET FLOW WIRE TRACE TIMELINE
+         ========================================================================== -->
+    <section id="sec-timeline" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#6FA88A;">⚡</span> 7. Packet Flow Wire Trace Timeline
+        </h2>
+        <p class="text-panel-subtitle">
+          Live audit trace showing IP headers, TCP flags, and SDN datapath forwarding/drop decisions.
+        </p>
+      </div>
+
+      <div class="table-scroll-wrapper" style="max-height:480px; overflow-y:auto;">
+        <table>
+          <thead style="position:sticky; top:0; z-index:10;">
+            <tr>
+              <th style="width:18%;">Timestamp</th>
+              <th style="width:20%;">Source Node / IP</th>
+              <th style="width:20%;">Destination</th>
+              <th style="width:16%;">Rule / Criterion</th>
+              <th style="width:12%;">Flags</th>
+              <th style="width:14%;">SDN Action</th>
+            </tr>
+          </thead>
+          <tbody id="packet-timeline-body" class="font-mono"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==========================================================================
+         SECTION 8: CENTRALIZED SECURITY EVENT INCIDENT LOG
+         ========================================================================== -->
+    <section id="sec-events" class="view-section">
+      <div class="section-header">
+        <h2 class="text-panel-heading">
+          <span style="color:#B87878;">📜</span> 8. Centralized Security Event Incident Log
+        </h2>
+        <p class="text-panel-subtitle">
+          Persistent audit events stored in SQLite and JSONL, recording rule name, observed value, and limit.
+        </p>
+        <div style="display:flex; gap:0.75rem; margin-top:0.75rem;">
+          <button id="filter-all-btn" class="btn-action btn-secondary" style="font-size:17px; padding:0.4rem 1.2rem;">ALL</button>
+          <button id="filter-block-btn" class="btn-action" style="background:var(--color-drop-bg); color:var(--color-drop); border:1px solid var(--color-drop-border); font-size:17px; padding:0.4rem 1.2rem;">BLOCK</button>
+          <button id="filter-unblock-btn" class="btn-action" style="background:var(--color-allow-bg); color:var(--color-allow); border:1px solid var(--color-allow-border); font-size:17px; padding:0.4rem 1.2rem;">UNBLOCK</button>
+        </div>
+      </div>
+
+      <div id="security-event-list" class="security-events-container"></div>
+    </section>
+
+  <!-- ==============================================================================
+       CONFIRMATION MODAL DIALOG (MANUAL UNBLOCK & BLOCK)
+       Large text, high contrast, centered layout
+       ============================================================================== -->
+  <div id="modal-confirm-dialog" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div style="font-size:48px; margin-bottom:0.75rem;" id="modal-icon">⚠️</div>
+      <h3 class="modal-title" id="modal-title">Confirm Action</h3>
+      <p class="modal-body-text" id="modal-body-text">Are you sure you want to proceed?</p>
+      <div id="modal-error-box" class="hidden" style="color:var(--color-drop); background:var(--color-drop-bg); border:1.5px solid var(--color-drop-border); border-radius:0.75rem; padding:0.75rem 1.25rem; margin-bottom:1rem; font-size:18px; font-weight:700; text-align:center;"></div>
+      <div class="modal-btn-row">
+        <button id="modal-btn-confirm" class="btn-action" style="background:#6FA88A; color:#0B0E14; font-size:22px; font-weight:800; padding:0.75rem 2.2rem; border:none; border-radius:0.75rem; cursor:pointer;">Confirm</button>
+        <button id="modal-btn-cancel" class="btn-action btn-secondary" style="font-size:22px; font-weight:800; padding:0.75rem 2.2rem; border-radius:0.75rem; cursor:pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container for Large Centered Feedback -->
+  <div id="toast-container" class="toast-container"></div>
+
+  </main>
+
+  <footer style="width:100%; padding:2.5rem 1.5rem; text-align:center; border-top:1.5px solid var(--border-card); background:#0B0E14; font-size:var(--font-label); color:var(--text-secondary);">
+    SDN Dynamic Firewall with Security Event Logger • OpenFlow 1.3 & Ryu Controller • Computer Networks Project
+  </footer>
+
+  <script src="app.js?v=1794768888"></script>
+</body>
+</html>
