@@ -1,0 +1,5 @@
+# Live Mininet mode (Ubuntu / WSL2 Ubuntu). Mininet and Open vSwitch are
+# installed with apt, not pip:  sudo apt install mininet openvswitch-switch
+-r requirements.txt
+ryu>=4.34
+webob

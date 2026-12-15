@@ -1,0 +1,83 @@
+# ==============================================================================
+# SDN-Based Dynamic Firewall & Security Event Logger - Configuration
+# ==============================================================================
+
+network:
+  server_ip: "10.0.0.1"
+  server_port: 9999
+  switch_dpid: 1
+  hosts:
+    h1:
+      ip: "10.0.0.1"
+      mac: "00:00:00:00:00:01"
+      role: "server"
+    h2:
+      ip: "10.0.0.2"
+      mac: "00:00:00:00:00:02"
+      role: "client"
+    h3:
+      ip: "10.0.0.3"
+      mac: "00:00:00:00:00:03"
+      role: "client"
+    h4:
+      ip: "10.0.0.4"
+      mac: "00:00:00:00:00:04"
+      role: "client"
+
+firewall:
+  # General OpenFlow and quarantine parameters
+  block_duration_seconds: 30 # Duration in seconds to drop traffic from quarantined attacker (recovery)
+  flow_priority_drop: 100    # Priority for dynamic DROP rule (higher than normal forwarding)
+  flow_priority_forward: 10  # Priority for standard learned L2 forwarding
+  flow_priority_default: 0   # Priority for table-miss to controller
+
+  # Three Sliding-Window Blocking Criteria (A host is quarantined when ANY rule fires)
+  rules:
+    syn_rate:
+      enabled: true
+      threshold: 10          # Number of TCP SYN attempts allowed in window (range: 1-50)
+      window_seconds: 5.0    # Rolling window duration in seconds (range: 1-30)
+      description: "Detects high-frequency TCP SYN bursts exceeding threshold within window"
+
+    rapid_reconnect:
+      enabled: true
+      threshold: 15          # Completed connections to same dst IP:port allowed (range: 1-100)
+      window_seconds: 10.0   # Rolling window duration in seconds (range: 1-60)
+      description: "Detects repeated connection recycling to the same service even when completed"
+
+    half_open:
+      enabled: true
+      threshold: 5           # Hanging/uncompleted handshakes (SYN with no completing ACK) (range: 1-30)
+      window_seconds: 10.0   # Handshake timeout window in seconds (range: 1-60)
+      description: "Detects incomplete TCP handshakes starving server backlog queues"
+
+# Packet Loss Monitor (MONITORING ONLY: It observes and warns; it NEVER blocks or installs rules)
+# Loss cannot be safely used for blocking because:
+# 1. Packet loss can arise from link congestion, buffer overflow, or asymmetric routes.
+# 2. In OpenFlow kernel datapaths, flow counters are aggregate; individual dropped packets cannot be attributed to an IP.
+# 3. Blocking on loss would cause false positives during legitimate network congestion.
+monitor:
+  enabled: true
+  poll_interval_seconds: 2.0 # Interval for polling OpenFlow flow/port stats
+  loss_warning_percent: 5.0  # Loss percentage threshold to emit LOSS_WARNING informational event (range: 0-50)
+
+services:
+  controller:
+    host: "127.0.0.1"
+    ofp_port: 6653
+    rest_port: 8080
+  logger:
+    host: "127.0.0.1"
+    port: 8081
+    db_path: "security_events.db"
+    jsonl_path: "security_events.jsonl"
+  dashboard:
+    host: "127.0.0.1"
+    port: 8082
+    ws_port: 8083
+
+traffic:
+  normal_interval: 2.0       # Normal client interval (1 conn every 2s)
+  attack_rate: 15            # Attack rate: 15 conns / second
+  reconnect_rate: 1.8        # Rapid reconnect rate: triggers rapid_reconnect without syn_rate
+  default_payload: "PING"

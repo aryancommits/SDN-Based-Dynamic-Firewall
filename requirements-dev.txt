@@ -1,0 +1,5 @@
+# Tests and report generation
+-r requirements.txt
+playwright>=1.40     # then: playwright install chromium
+reportlab
+python-docx

@@ -1,0 +1,3 @@
+# Simulator mode + dashboard + logger (works on Windows / macOS / Linux)
+PyYAML>=6.0
+websockets>=12.0
